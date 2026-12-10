@@ -1,0 +1,19 @@
+name: Calcul du roadbook Annecy
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-routes.yml'
+      - 'build_routes.py'
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 build_routes.py https://router.project-osrm.org
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annecy-roadbook-a-verifier
+          path: CT74-001.draft.json
