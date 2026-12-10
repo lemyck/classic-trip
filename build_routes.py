@@ -10,11 +10,15 @@ points = [
  ("Col de Leschaux",6.126,45.770),("Sévrier",6.140,45.864)]
 def instruction(m):
     t=m.get("type",""); d=m.get("modifier","")
+    if t in ("roundabout","rotary","roundabout turn"):
+        n=m.get("exit")
+        return f"Rond-point : prendre la sortie {n}" if n else "Rond-point : sortie à vérifier"
+    if t in ("exit roundabout","exit rotary"): return "Quitter le rond-point"
     return {"left":"Tourner à gauche","right":"Tourner à droite","slight left":"Obliquer à gauche","slight right":"Obliquer à droite","sharp left":"Virage serré à gauche","sharp right":"Virage serré à droite","straight":"Continuer tout droit","uturn":"Faire demi-tour"}.get(d,t)
 def main():
     base=sys.argv[1].rstrip("/")
     coords=";".join(f"{x},{y}" for _,x,y in points+[points[0]])
-    url=base+"/route/v1/driving/"+coords+"?steps=true&overview=full&geometries=geojson&exclude=motorway"
+    url=base+"/route/v1/driving/"+coords+"?steps=true&overview=full&geometries=geojson&continue_straight=true&exclude=motorway"
     try:
         with urllib.request.urlopen(url,timeout=60) as f: data=json.load(f)
     except urllib.error.HTTPError as e:
@@ -29,7 +33,7 @@ def main():
         steps=[]; pending=0
         for s in leg["steps"]:
             m=s["maneuver"]; t=m["type"]
-            if t!="depart":
+            if t not in ("depart","notification","new name","exit roundabout","exit rotary"):
                 steps.append({"distance":pending/1000,"instruction":"Arrivée au point de passage" if t=="arrive" else instruction(m),"maneuver":m,"road":s.get("name","")})
                 pending=0
             pending+=s["distance"]
