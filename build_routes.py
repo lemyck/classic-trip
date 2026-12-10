@@ -2,7 +2,7 @@
 Usage: python build_routes.py https://serveur-osrm
 Vérifier manuellement le résultat avant publication.
 """
-import json, sys, urllib.request, urllib.parse
+import json, sys, urllib.request, urllib.parse, urllib.error
 from pathlib import Path
 points = [
  ("Annecy",6.129,45.899),("Talloires",6.214,45.840),
@@ -15,7 +15,13 @@ def main():
     base=sys.argv[1].rstrip("/")
     coords=";".join(f"{x},{y}" for _,x,y in points+[points[0]])
     url=base+"/route/v1/driving/"+coords+"?steps=true&overview=full&geometries=geojson&exclude=motorway"
-    with urllib.request.urlopen(url,timeout=60) as f: data=json.load(f)
+    try:
+        with urllib.request.urlopen(url,timeout=60) as f: data=json.load(f)
+    except urllib.error.HTTPError as e:
+        print("OSRM:", e.read().decode())
+        if e.code != 400: raise
+        with urllib.request.urlopen(url.replace("&exclude=motorway",""),timeout=60) as f: data=json.load(f)
+        print("Attention : exclusion des autoroutes non garantie, contrôle manuel obligatoire.")
     if data.get("code")!="Ok": raise RuntimeError(data)
     route=data["routes"][0]
     legs=[]
