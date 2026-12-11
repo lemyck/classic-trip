@@ -23,11 +23,15 @@ def main():
         with urllib.request.urlopen(url,timeout=60) as f: data=json.load(f)
     except urllib.error.HTTPError as e:
         print("OSRM:", e.read().decode())
-        if e.code != 400: raise
-        with urllib.request.urlopen(url.replace("&exclude=motorway",""),timeout=60) as f: data=json.load(f)
-        print("Attention : exclusion des autoroutes non garantie, contrôle manuel obligatoire.")
+        raise RuntimeError("Impossible de garantir l’exclusion des autoroutes") from e
     if data.get("code")!="Ok": raise RuntimeError(data)
     route=data["routes"][0]
+    if len(route["legs"]) != len(points):
+        raise RuntimeError("Nombre de tronçons inattendu")
+    for i, leg in enumerate(route["legs"]):
+        for step in leg["steps"]:
+            if step["maneuver"].get("modifier") == "uturn":
+                raise RuntimeError(f"Demi-tour détecté : {points[i][0]} → {points[(i+1)%len(points)][0]} ; ajuster les points de passage")
     legs=[]
     for i,leg in enumerate(route["legs"]):
         steps=[]; pending=0
