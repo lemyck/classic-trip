@@ -18,13 +18,25 @@ def instruction(m):
 def main():
     base=sys.argv[1].rstrip("/")
     coords=";".join(f"{x},{y}" for _,x,y in points+[points[0]])
-    url=base+"/route/v1/driving/"+coords+"?steps=true&overview=full&geometries=geojson&continue_straight=true&exclude=motorway"
-    try:
-        with urllib.request.urlopen(url,timeout=60) as f: data=json.load(f)
-    except urllib.error.HTTPError as e:
-        print("OSRM:", e.read().decode())
-        raise RuntimeError("Impossible de garantir l’exclusion des autoroutes") from e
-    if data.get("code")!="Ok": raise RuntimeError(data)
+    suffix="/route/v1/driving/"+coords+"?steps=true&overview=full&geometries=geojson&continue_straight=true&exclude=motorway"
+    # Never silently remove the exclusion when a public server rejects it.
+    servers=[base]
+    if base=="https://router.project-osrm.org":
+        servers.append("https://routing.openstreetmap.de/routed-car")
+    errors=[]
+    for server in servers:
+        try:
+            request=urllib.request.Request(server+suffix,headers={"User-Agent":"ClassicTrip/1.0 (github.com/lemyck/classic-trip)"})
+            with urllib.request.urlopen(request,timeout=60) as f: data=json.load(f)
+            if data.get("code")!="Ok": raise RuntimeError(str(data))
+            print("Moteur de routage :",server)
+            break
+        except (urllib.error.URLError,RuntimeError,ValueError) as e:
+            detail=e.read().decode(errors="replace") if isinstance(e,urllib.error.HTTPError) else str(e)
+            errors.append(f"{server}: {detail}")
+            print(errors[-1])
+    else:
+        raise RuntimeError("Aucun moteur n’a accepté l’exclusion des autoroutes : "+"; ".join(errors))
     route=data["routes"][0]
     if len(route["legs"]) != len(points):
         raise RuntimeError("Nombre de tronçons inattendu")
@@ -42,6 +54,6 @@ def main():
                 pending=0
             pending+=s["distance"]
         legs.append({"from":points[i][0],"to":points[(i+1)%len(points)][0],"steps":steps,"distance":leg["distance"]/1000})
-    result={"id":"CT74-001","name":"Le balcon du lac","validated":False,"attribution":"© OpenStreetMap contributors; routing by OSRM","distance":route["distance"]/1000,"geometry":route["geometry"],"legs":legs}
+    result={"id":"CT74-001","name":"Le balcon du lac","validated":False,"routing_server":server,"attribution":"© OpenStreetMap contributors; routing by OSRM","distance":route["distance"]/1000,"geometry":route["geometry"],"legs":legs}
     Path("CT74-001.draft.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
 if __name__=="__main__": main()
