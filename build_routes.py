@@ -36,7 +36,22 @@ def main():
             errors.append(f"{server}: {detail}")
             print(errors[-1])
     else:
-        raise RuntimeError("Aucun moteur n’a accepté l’exclusion des autoroutes : "+"; ".join(errors))
+        # Diagnostic only: this response must never be treated as a validated route.
+        request=urllib.request.Request(base+suffix.replace("&exclude=motorway",""),headers={"User-Agent":"ClassicTrip/1.0 (github.com/lemyck/classic-trip)"})
+        with urllib.request.urlopen(request,timeout=60) as f: diagnostic=json.load(f)
+        if diagnostic.get("code")!="Ok": raise RuntimeError(str(diagnostic))
+        candidate=diagnostic["routes"][0]
+        issues=[]
+        for i,leg in enumerate(candidate["legs"]):
+            for step in leg["steps"]:
+                m=step["maneuver"]
+                classes=sorted({cl for intersection in step.get("intersections",[]) for cl in intersection.get("classes",[])})
+                if m.get("modifier")=="uturn" or "motorway" in classes:
+                    issues.append({"from":points[i][0],"to":points[(i+1)%len(points)][0],"road":step.get("name"),"location":m.get("location"),"modifier":m.get("modifier"),"classes":classes})
+        report={"validated":False,"motorway_exclusion_guaranteed":False,"issues":issues,"waypoints":diagnostic.get("waypoints",[]),"geometry":candidate["geometry"],"distance_km":candidate["distance"]/1000,"errors":errors}
+        Path("CT74-001.diagnostic.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+        print(json.dumps({k:v for k,v in report.items() if k!="geometry"},ensure_ascii=False))
+        raise RuntimeError("Diagnostic uniquement : exclusion des autoroutes non garantie")
     route=data["routes"][0]
     if len(route["legs"]) != len(points):
         raise RuntimeError("Nombre de tronçons inattendu")
