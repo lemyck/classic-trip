@@ -13,7 +13,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 build_routes.py https://router.project-osrm.org
-      - uses: actions/upload-artifact@v4
+      - if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: annecy-roadbook-a-verifier
-          path: CT74-001.draft.json
+          path: |
+            CT74-001.draft.json
+            CT74-001.diagnostic.json
+          if-no-files-found: warn
