@@ -57,6 +57,9 @@ def main():
         raise RuntimeError("Nombre de tronçons inattendu")
     for i, leg in enumerate(route["legs"]):
         for step in leg["steps"]:
+            classes = {cl for intersection in step.get("intersections", []) for cl in intersection.get("classes", [])}
+            if "motorway" in classes:
+                raise RuntimeError(f"Autoroute détectée malgré exclusion : {points[i][0]} → {points[(i+1)%len(points)][0]}")
             if step["maneuver"].get("modifier") == "uturn":
                 raise RuntimeError(f"Demi-tour détecté : {points[i][0]} → {points[(i+1)%len(points)][0]} ; ajuster les points de passage")
     legs=[]
