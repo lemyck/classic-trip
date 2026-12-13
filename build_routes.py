@@ -55,13 +55,20 @@ def main():
     route=data["routes"][0]
     if len(route["legs"]) != len(points):
         raise RuntimeError("Nombre de tronçons inattendu")
+    issues=[]
     for i, leg in enumerate(route["legs"]):
         for step in leg["steps"]:
             classes = {cl for intersection in step.get("intersections", []) for cl in intersection.get("classes", [])}
-            if "motorway" in classes:
-                raise RuntimeError(f"Autoroute détectée malgré exclusion : {points[i][0]} → {points[(i+1)%len(points)][0]}")
-            if step["maneuver"].get("modifier") == "uturn":
-                raise RuntimeError(f"Demi-tour détecté : {points[i][0]} → {points[(i+1)%len(points)][0]} ; ajuster les points de passage")
+            if "motorway" in classes or step["maneuver"].get("modifier") == "uturn":
+                issues.append({"from":points[i][0],"to":points[(i+1)%len(points)][0],
+                    "road":step.get("name"),"location":step["maneuver"].get("location"),
+                    "modifier":step["maneuver"].get("modifier"),"classes":sorted(classes)})
+    if issues:
+        report={"validated":False,"motorway_exclusion_requested":True,
+                "routing_server":server,"issues":issues,"waypoints":data.get("waypoints",[]),
+                "geometry":route["geometry"],"distance_km":route["distance"]/1000,"errors":errors}
+        Path("CT74-001.diagnostic.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+        raise RuntimeError("Tracé rejeté : consulter CT74-001.diagnostic.json")
     legs=[]
     for i,leg in enumerate(route["legs"]):
         steps=[]; pending=0
