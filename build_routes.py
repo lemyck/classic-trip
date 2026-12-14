@@ -35,6 +35,19 @@ def road_inventory(route):
              "classes":sorted({c for j in s.get("intersections",[]) for c in j.get("classes",[])})}
             for i,leg in enumerate(route["legs"]) for s in leg["steps"]]
 
+def reverse_edges(route):
+    """Flag exact reversed geometry edges (not a complete overlap detector)."""
+    seen=set()
+    issues=[]
+    for a,b in zip(route["geometry"]["coordinates"],route["geometry"]["coordinates"][1:]):
+        a,b=tuple(a),tuple(b)
+        if a==b:
+            continue
+        if (b,a) in seen:
+            issues.append({"type":"reverse_edge","location":list(a),"end":list(b)})
+        seen.add((a,b))
+    return issues
+
 def main():
     points=candidate_points()
     base=sys.argv[1].rstrip("/")
@@ -69,6 +82,7 @@ def main():
                 classes=sorted({cl for intersection in step.get("intersections",[]) for cl in intersection.get("classes",[])})
                 if m.get("modifier")=="uturn" or "motorway" in classes:
                     issues.append({"from":points[i][0],"to":points[(i+1)%len(points)][0],"road":step.get("name"),"location":m.get("location"),"modifier":m.get("modifier"),"classes":classes})
+        issues.extend(reverse_edges(candidate))
         report={"validated":False,"motorway_exclusion_guaranteed":False,"issues":issues,"waypoints":diagnostic.get("waypoints",[]),"geometry":candidate["geometry"],"distance_km":candidate["distance"]/1000,"errors":errors,"requested_points":points,"roads":road_inventory(candidate)}
         Path("CT74-001.diagnostic.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
         print(json.dumps({k:v for k,v in report.items() if k!="geometry"},ensure_ascii=False))
@@ -84,6 +98,7 @@ def main():
                 issues.append({"from":points[i][0],"to":points[(i+1)%len(points)][0],
                     "road":step.get("name"),"location":step["maneuver"].get("location"),
                     "modifier":step["maneuver"].get("modifier"),"classes":sorted(classes)})
+    issues.extend(reverse_edges(route))
     if issues:
         report={"validated":False,"motorway_exclusion_requested":True,
                 "routing_server":server,"issues":issues,"waypoints":data.get("waypoints",[]),
