@@ -2,7 +2,7 @@
 Usage: python build_routes.py https://serveur-osrm
 Vérifier manuellement le résultat avant publication.
 """
-import json, sys, urllib.request, urllib.parse, urllib.error
+import json, sys, urllib.request, urllib.parse, urllib.error, os, math
 from pathlib import Path
 points = [
  ("Annecy",6.129,45.899),("Talloires",6.214,45.840),
@@ -15,7 +15,28 @@ def instruction(m):
         return f"Rond-point : prendre la sortie {n}" if n else "Rond-point : sortie à vérifier"
     if t in ("exit roundabout","exit rotary"): return "Quitter le rond-point"
     return {"left":"Tourner à gauche","right":"Tourner à droite","slight left":"Obliquer à gauche","slight right":"Obliquer à droite","sharp left":"Virage serré à gauche","sharp right":"Virage serré à droite","straight":"Continuer tout droit","uturn":"Faire demi-tour"}.get(d,t)
+def candidate_points():
+    """Allow diagnostic experiments without changing the reference itinerary."""
+    overrides=json.loads(os.environ.get("CT74_WAYPOINT_OVERRIDES","{}"))
+    if not isinstance(overrides,dict) or set(overrides)-{p[0] for p in points}:
+        raise ValueError("Points de passage inconnus")
+    result=[]
+    for name,x,y in points:
+        if name in overrides:
+            x,y=map(float,overrides[name])
+            if not (math.isfinite(x) and math.isfinite(y) and 6.0<x<6.4 and 45.6<y<46.0):
+                raise ValueError("Coordonnées hors secteur : "+name)
+        result.append((name,x,y))
+    return result
+
+def road_inventory(route):
+    return [{"from":i,"road":s.get("name",""),"ref":s.get("ref",""),
+             "distance_m":s.get("distance"),"location":s.get("maneuver",{}).get("location"),
+             "classes":sorted({c for j in s.get("intersections",[]) for c in j.get("classes",[])})}
+            for i,leg in enumerate(route["legs"]) for s in leg["steps"]]
+
 def main():
+    points=candidate_points()
     base=sys.argv[1].rstrip("/")
     coords=";".join(f"{x},{y}" for _,x,y in points+[points[0]])
     suffix="/route/v1/driving/"+coords+"?steps=true&overview=full&geometries=geojson&continue_straight=true&exclude=motorway"
@@ -48,7 +69,7 @@ def main():
                 classes=sorted({cl for intersection in step.get("intersections",[]) for cl in intersection.get("classes",[])})
                 if m.get("modifier")=="uturn" or "motorway" in classes:
                     issues.append({"from":points[i][0],"to":points[(i+1)%len(points)][0],"road":step.get("name"),"location":m.get("location"),"modifier":m.get("modifier"),"classes":classes})
-        report={"validated":False,"motorway_exclusion_guaranteed":False,"issues":issues,"waypoints":diagnostic.get("waypoints",[]),"geometry":candidate["geometry"],"distance_km":candidate["distance"]/1000,"errors":errors}
+        report={"validated":False,"motorway_exclusion_guaranteed":False,"issues":issues,"waypoints":diagnostic.get("waypoints",[]),"geometry":candidate["geometry"],"distance_km":candidate["distance"]/1000,"errors":errors,"requested_points":points,"roads":road_inventory(candidate)}
         Path("CT74-001.diagnostic.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
         print(json.dumps({k:v for k,v in report.items() if k!="geometry"},ensure_ascii=False))
         raise RuntimeError("Diagnostic uniquement : exclusion des autoroutes non garantie")
@@ -66,7 +87,7 @@ def main():
     if issues:
         report={"validated":False,"motorway_exclusion_requested":True,
                 "routing_server":server,"issues":issues,"waypoints":data.get("waypoints",[]),
-                "geometry":route["geometry"],"distance_km":route["distance"]/1000,"errors":errors}
+                "geometry":route["geometry"],"distance_km":route["distance"]/1000,"errors":errors,"requested_points":points,"roads":road_inventory(route)}
         Path("CT74-001.diagnostic.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
         raise RuntimeError("Tracé rejeté : consulter CT74-001.diagnostic.json")
     legs=[]
@@ -79,6 +100,6 @@ def main():
                 pending=0
             pending+=s["distance"]
         legs.append({"from":points[i][0],"to":points[(i+1)%len(points)][0],"steps":steps,"distance":leg["distance"]/1000})
-    result={"id":"CT74-001","name":"Le balcon du lac","validated":False,"routing_server":server,"attribution":"© OpenStreetMap contributors; routing by OSRM","distance":route["distance"]/1000,"geometry":route["geometry"],"legs":legs}
+    result={"id":"CT74-001","name":"Le balcon du lac","validated":False,"routing_server":server,"requested_points":points,"roads":road_inventory(route),"attribution":"© OpenStreetMap contributors; routing by OSRM","distance":route["distance"]/1000,"geometry":route["geometry"],"legs":legs}
     Path("CT74-001.draft.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
 if __name__=="__main__": main()
