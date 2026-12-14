@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/build-routes.yml'
       - 'build_routes.py'
+      - 'test_build_routes.py'
 permissions:
   contents: read
 jobs:
@@ -12,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Tests de régression hors ligne
+        run: python3 -m unittest -v test_build_routes
       - run: python3 build_routes.py https://router.project-osrm.org
       - if: always()
         uses: actions/upload-artifact@v4
