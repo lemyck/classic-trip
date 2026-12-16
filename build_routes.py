@@ -5,9 +5,9 @@ Vérifier manuellement le résultat avant publication.
 import json, sys, urllib.request, urllib.parse, urllib.error, os, math
 from pathlib import Path
 points = [
- ("Annecy",6.129,45.899),("Talloires",6.214,45.840),
- ("Col de la Forclaz",6.244,45.808),("Doussard",6.221,45.775),
- ("Col de Leschaux",6.126,45.770),("Sévrier",6.140,45.864)]
+ ("Annecy",6.129,45.899),("Talloires",6.214179,45.846674),
+ ("Col de la Forclaz",6.244692,45.808549),("Doussard",6.228739,45.781336),
+ ("Col de Leschaux",6.131678,45.771834),("Sévrier",6.140206,45.864209)]
 def instruction(m):
     t=m.get("type",""); d=m.get("modifier","")
     if t in ("roundabout","rotary","roundabout turn"):
