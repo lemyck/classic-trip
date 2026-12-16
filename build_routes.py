@@ -7,6 +7,9 @@ from pathlib import Path
 points = [
  ("Annecy",6.129,45.899),("Talloires",6.214179,45.846674),
  ("Col de la Forclaz",6.244692,45.808549),("Doussard",6.228739,45.781336),
+ # Point intermédiaire expérimental sur la D10 (CAUE 74, UP01-L04).
+ # https://observatoire.paysages.caue74.fr/observatoire/d10-la-chapelle-saint-maurice/
+ ("La Chapelle-Saint-Maurice",6.1479,45.7812),
  ("Col de Leschaux",6.131678,45.771834),("Sévrier",6.140206,45.864209)]
 def instruction(m):
     t=m.get("type",""); d=m.get("modifier","")
