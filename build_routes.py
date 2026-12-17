@@ -55,7 +55,7 @@ def main():
     points=candidate_points()
     base=sys.argv[1].rstrip("/")
     coords=";".join(f"{x},{y}" for _,x,y in points+[points[0]])
-    suffix="/route/v1/driving/"+coords+"?steps=true&overview=full&geometries=geojson&continue_straight=true&annotations=nodes&exclude=motorway"
+    suffix="/route/v1/driving/"+coords+"?steps=true&overview=full&geometries=geojson&continue_straight=true&annotations=true&exclude=motorway"
     # Never silently remove the exclusion when a public server rejects it.
     servers=[base]
     if base=="https://router.project-osrm.org":
