@@ -1,0 +1,61 @@
+"""Diagnostic only: never changes the publication flag."""
+import json
+import sys
+import urllib.parse
+import urllib.request
+from collections import defaultdict
+from pathlib import Path
+
+FORBIDDEN = {"motorway", "motorway_link"}
+
+def audit(legs, ways):
+    edges = defaultdict(set)
+    for way in ways:
+        highway = way.get("tags", {}).get("highway")
+        for a, b in zip(way.get("nodes", []), way.get("nodes", [])[1:]):
+            edges[tuple(sorted((a, b)))].add(highway)
+    missing, forbidden, ambiguous = [], [], []
+    count = 0
+    for i, nodes in enumerate(legs):
+        if len(nodes) < 2:
+            missing.append([i, "missing annotation"])
+        for a, b in zip(nodes, nodes[1:]):
+            count += 1
+            classes = edges.get(tuple(sorted((a, b))), set())
+            if not classes or None in classes or a == b:
+                missing.append([i, a, b])
+            if classes & FORBIDDEN:
+                forbidden.append([i, a, b])
+            if len(classes) > 1:
+                ambiguous.append([i, a, b])
+    return {"edge_count": count, "missing": missing, "forbidden": forbidden,
+            "ambiguous": ambiguous, "osm_edge_check_passed": bool(count and not (missing or forbidden or ambiguous))}
+
+def main():
+    report = json.loads(Path(sys.argv[1]).read_text())
+    legs = report["osm_nodes_by_leg"]
+    nodes = sorted({n for leg in legs for n in leg})
+    if not nodes or any(type(n) is not int or n <= 0 for n in nodes):
+        raise ValueError("Invalid OSM annotations")
+    ways = {}
+    endpoint = "https://overpass-api.de/api/interpreter"
+    for i in range(0, len(nodes), 300):
+        ids = ",".join(map(str, nodes[i:i+300]))
+        query = f"[out:json][timeout:60];node(id:{ids});way(bn)[highway];out body;"
+        req = urllib.request.Request(endpoint, data=urllib.parse.urlencode({"data": query}).encode(),
+                                     headers={"User-Agent": "ClassicTrip-CT74-audit/1.0"})
+        with urllib.request.urlopen(req, timeout=90) as response:
+            data = json.load(response)
+        if data.get("remark"):
+            raise RuntimeError(data["remark"])
+        for way in data["elements"]:
+            if way["type"] == "way":
+                ways[way["id"]] = way
+    result = audit(legs, ways.values())
+    result["source"] = endpoint
+    result["publication_authorized"] = False
+    print(json.dumps(result, indent=2))
+    sys.exit(0 if result["osm_edge_check_passed"] else 1)
+
+if __name__ == "__main__":
+    main()
