@@ -54,7 +54,18 @@ def main():
         req = urllib.request.Request(endpoint, data=urllib.parse.urlencode({"data": query}).encode(),
                                      headers={"User-Agent": "ClassicTrip-CT74-audit/1.0"})
         with urllib.request.urlopen(req, timeout=90) as response:
-            data = json.load(response)
+            raw = response.read()
+            try:
+                data = json.loads(raw)
+            except (ValueError, UnicodeError) as exc:
+                raise RuntimeError(
+                    f"Overpass invalid JSON: endpoint={endpoint}, "
+                    f"batch={i // 300 + 1}, status={response.status}, "
+                    f"content_type={response.headers.get('Content-Type')}, "
+                    f"bytes={len(raw)}, prefix={raw[:300]!r}"
+                ) from exc
+        if not isinstance(data, dict) or not isinstance(data.get("elements"), list):
+            raise RuntimeError(f"Overpass invalid response structure: batch={i // 300 + 1}")
         if data.get("remark"):
             raise RuntimeError(data["remark"])
         for way in data["elements"]:
