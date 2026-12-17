@@ -31,11 +31,19 @@ def audit(legs, ways):
     return {"edge_count": count, "missing": missing, "forbidden": forbidden,
             "ambiguous": ambiguous, "osm_edge_check_passed": bool(count and not (missing or forbidden or ambiguous))}
 
+def normalize_node(n):
+    # Accept integral JSON decimals only when exactly representable.
+    if type(n) is float and 0 < n < 2**53 and n.is_integer():
+        n = int(n)
+    if type(n) is not int or not 0 < n < 2**64:
+        raise ValueError("Invalid OSM annotations")
+    return n
+
 def main():
     report = json.loads(Path(sys.argv[1]).read_text())
-    legs = report["osm_nodes_by_leg"]
+    legs = [[normalize_node(n) for n in leg] for leg in report["osm_nodes_by_leg"]]
     nodes = sorted({n for leg in legs for n in leg})
-    if not nodes or any(type(n) is not int or n <= 0 for n in nodes):
+    if not nodes:
         raise ValueError("Invalid OSM annotations")
     ways = {}
     endpoint = "https://overpass-api.de/api/interpreter"
