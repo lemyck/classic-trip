@@ -55,7 +55,7 @@ def main():
     points=candidate_points()
     base=sys.argv[1].rstrip("/")
     coords=";".join(f"{x},{y}" for _,x,y in points+[points[0]])
-    suffix="/route/v1/driving/"+coords+"?steps=true&overview=full&geometries=geojson&continue_straight=true&exclude=motorway"
+    suffix="/route/v1/driving/"+coords+"?steps=true&overview=full&geometries=geojson&continue_straight=true&annotations=nodes&exclude=motorway"
     # Never silently remove the exclusion when a public server rejects it.
     servers=[base]
     if base=="https://router.project-osrm.org":
@@ -86,9 +86,9 @@ def main():
                 if m.get("modifier")=="uturn" or "motorway" in classes:
                     issues.append({"from":points[i][0],"to":points[(i+1)%len(points)][0],"road":step.get("name"),"location":m.get("location"),"modifier":m.get("modifier"),"classes":classes})
         issues.extend(reverse_edges(candidate))
-        report={"validated":False,"motorway_exclusion_guaranteed":False,"issues":issues,"waypoints":diagnostic.get("waypoints",[]),"geometry":candidate["geometry"],"distance_km":candidate["distance"]/1000,"errors":errors,"requested_points":points,"roads":road_inventory(candidate)}
+        report={"validated":False,"motorway_exclusion_guaranteed":False,"issues":issues,"waypoints":diagnostic.get("waypoints",[]),"geometry":candidate["geometry"],"distance_km":candidate["distance"]/1000,"errors":errors,"requested_points":points,"roads":road_inventory(candidate),"osm_nodes_by_leg":[leg.get("annotation",{}).get("nodes",[]) for leg in candidate["legs"]]}
         Path("CT74-001.diagnostic.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
-        print(json.dumps({k:v for k,v in report.items() if k!="geometry"},ensure_ascii=False))
+        print(json.dumps({k:v for k,v in report.items() if k not in ("geometry","osm_nodes_by_leg")},ensure_ascii=False))
         raise RuntimeError("Diagnostic uniquement : exclusion des autoroutes non garantie")
     route=data["routes"][0]
     if len(route["legs"]) != len(points):
@@ -105,7 +105,7 @@ def main():
     if issues:
         report={"validated":False,"motorway_exclusion_requested":True,
                 "routing_server":server,"issues":issues,"waypoints":data.get("waypoints",[]),
-                "geometry":route["geometry"],"distance_km":route["distance"]/1000,"errors":errors,"requested_points":points,"roads":road_inventory(route)}
+                "geometry":route["geometry"],"distance_km":route["distance"]/1000,"errors":errors,"requested_points":points,"roads":road_inventory(route),"osm_nodes_by_leg":[leg.get("annotation",{}).get("nodes",[]) for leg in route["legs"]]}
         Path("CT74-001.diagnostic.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
         raise RuntimeError("Tracé rejeté : consulter CT74-001.diagnostic.json")
     legs=[]
@@ -118,6 +118,6 @@ def main():
                 pending=0
             pending+=s["distance"]
         legs.append({"from":points[i][0],"to":points[(i+1)%len(points)][0],"steps":steps,"distance":leg["distance"]/1000})
-    result={"id":"CT74-001","name":"Le balcon du lac","validated":False,"routing_server":server,"requested_points":points,"roads":road_inventory(route),"attribution":"© OpenStreetMap contributors; routing by OSRM","distance":route["distance"]/1000,"geometry":route["geometry"],"legs":legs}
+    result={"id":"CT74-001","name":"Le balcon du lac","validated":False,"routing_server":server,"requested_points":points,"roads":road_inventory(route),"osm_nodes_by_leg":[leg.get("annotation",{}).get("nodes",[]) for leg in route["legs"]],"attribution":"© OpenStreetMap contributors; routing by OSRM","distance":route["distance"]/1000,"geometry":route["geometry"],"legs":legs}
     Path("CT74-001.draft.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
 if __name__=="__main__": main()
