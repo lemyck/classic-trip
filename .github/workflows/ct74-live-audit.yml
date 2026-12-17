@@ -1,0 +1,33 @@
+name: CT74 live road audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ct74-live-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate candidate and audit OSM edges
+        shell: bash
+        run: |
+          set -uo pipefail
+          python3 build_routes.py https://router.project-osrm.org || true
+          if [[ -s CT74-001.diagnostic.json ]]; then
+            candidate=CT74-001.diagnostic.json
+          elif [[ -s CT74-001.draft.json ]]; then
+            candidate=CT74-001.draft.json
+          else
+            echo "No candidate generated"
+            exit 1
+          fi
+          python3 audit_ct74.py "$candidate" | tee CT74-001.audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ct74-live-audit
+          path: CT74-001.*.json
