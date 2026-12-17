@@ -52,7 +52,9 @@ def main():
         ids = ",".join(map(str, nodes[i:i+300]))
         query = f"[out:json][timeout:60];node(id:{ids});way(bn)[highway];out body;"
         req = urllib.request.Request(endpoint, data=urllib.parse.urlencode({"data": query}).encode(),
-                                     headers={"User-Agent": "ClassicTrip-CT74-audit/1.0"})
+                                     headers={"User-Agent": "ClassicTrip-CT74-audit/1.0 (+https://github.com/lemyck/classic-trip)",
+                                              "Content-Type": "application/x-www-form-urlencoded",
+                                              "Accept": "application/json"}, method="POST")
         with urllib.request.urlopen(req, timeout=90) as response:
             raw = response.read()
             try:
@@ -62,7 +64,7 @@ def main():
                     f"Overpass invalid JSON: endpoint={endpoint}, "
                     f"batch={i // 300 + 1}, status={response.status}, "
                     f"content_type={response.headers.get('Content-Type')}, "
-                    f"bytes={len(raw)}, prefix={raw[:300]!r}"
+                    f"bytes={len(raw)}, response_url={response.geturl()}, body={raw[:2048]!r}"
                 ) from exc
         if not isinstance(data, dict) or not isinstance(data.get("elements"), list):
             raise RuntimeError(f"Overpass invalid response structure: batch={i // 300 + 1}")
