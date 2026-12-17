@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - '.github/workflows/ct74-live-audit.yml'
+      - 'build_routes.py'
+      - 'audit_ct74.py'
 permissions:
   contents: read
 jobs:
@@ -25,6 +27,8 @@ jobs:
             echo "No candidate generated"
             exit 1
           fi
+          python3 -m unittest test_audit_ct74 test_build_routes
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print([(len(l), l[:3], l[-3:]) for l in d["osm_nodes_by_leg"]])' "$candidate"
           python3 audit_ct74.py "$candidate" | tee CT74-001.audit.json
       - uses: actions/upload-artifact@v4
         if: always()
