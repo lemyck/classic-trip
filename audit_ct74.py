@@ -1,6 +1,7 @@
 """Diagnostic only: never changes the publication flag."""
 import json
 import sys
+import os
 import urllib.parse
 import urllib.request
 from collections import defaultdict
@@ -46,7 +47,7 @@ def main():
     if not nodes:
         raise ValueError("Invalid OSM annotations")
     ways = {}
-    endpoint = "https://overpass-api.de/api/interpreter"
+    endpoint = os.environ.get("CT74_OVERPASS_URL", "https://ovp.dresel.systems/api-eu/interpreter")
     for i in range(0, len(nodes), 300):
         ids = ",".join(map(str, nodes[i:i+300]))
         query = f"[out:json][timeout:60];node(id:{ids});way(bn)[highway];out body;"
