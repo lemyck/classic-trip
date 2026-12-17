@@ -1,0 +1,19 @@
+name: CT74 audit regression tests
+on:
+  push:
+    paths:
+      - audit_ct74.py
+      - test_audit_ct74.py
+      - .github/workflows/ct74-audit-tests.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest -v test_audit_ct74
