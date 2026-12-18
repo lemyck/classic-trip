@@ -14,10 +14,22 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare regional OSM extract
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/ct74-venv"
+          "$RUNNER_TEMP/ct74-venv/bin/python" -m pip install 'osmium>=4,<5'
+          echo "$RUNNER_TEMP/ct74-venv/bin" >> "$GITHUB_PATH"
+          pbf="$RUNNER_TEMP/rhone-alpes-latest.osm.pbf"
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 900 --output "$pbf" https://download.geofabrik.de/europe/france/rhone-alpes-latest.osm.pbf
+          test -s "$pbf"
+          sha256sum "$pbf"
+          echo "CT74_OSM_PBF=$pbf" >> "$GITHUB_ENV"
       - name: Generate candidate and audit OSM edges
         shell: bash
         run: |
-          set -uo pipefail
+          set -euo pipefail
           python3 build_routes.py https://router.project-osrm.org || true
           if [[ -s CT74-001.diagnostic.json ]]; then
             candidate=CT74-001.diagnostic.json
