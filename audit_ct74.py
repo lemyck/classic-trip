@@ -17,19 +17,27 @@ def audit(legs, ways):
             edges[tuple(sorted((a, b)))].add(highway)
     missing, forbidden, ambiguous = [], [], []
     count = 0
+    duplicate_nodes, unmatched_edges, ambiguous_classes = [], [], []
     for i, nodes in enumerate(legs):
         if len(nodes) < 2:
             missing.append([i, "missing annotation"])
         for a, b in zip(nodes, nodes[1:]):
             count += 1
             classes = edges.get(tuple(sorted((a, b))), set())
+            if a == b:
+                duplicate_nodes.append([i, a, b])
+            elif not classes or None in classes:
+                unmatched_edges.append([i, a, b])
             if not classes or None in classes or a == b:
                 missing.append([i, a, b])
             if classes & FORBIDDEN:
                 forbidden.append([i, a, b])
             if len(classes) > 1:
                 ambiguous.append([i, a, b])
+                ambiguous_classes.append([i, a, b, sorted(str(c) for c in classes)])
     return {"edge_count": count, "missing": missing, "forbidden": forbidden,
+            "duplicate_nodes": duplicate_nodes, "unmatched_edges": unmatched_edges,
+            "ambiguous_classes": ambiguous_classes,
             "ambiguous": ambiguous, "osm_edge_check_passed": bool(count and not (missing or forbidden or ambiguous))}
 
 def normalize_node(n):
@@ -92,6 +100,7 @@ def main():
                 if way["type"] == "way":
                     ways[way["id"]] = way
     result = audit(legs, ways.values())
+    result["routing_data_version"] = report.get("data_version")
     result["source"] = endpoint
     result["publication_authorized"] = False
     print(json.dumps(result, indent=2))
