@@ -11,7 +11,7 @@ permissions:
 jobs:
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Prepare regional OSM extract
@@ -26,11 +26,28 @@ jobs:
           test -s "$pbf"
           sha256sum "$pbf"
           echo "CT74_OSM_PBF=$pbf" >> "$GITHUB_ENV"
+      - name: Start OSRM from the audit extract
+        shell: bash
+        run: |
+          set -euo pipefail
+          image=ghcr.io/project-osrm/osrm-backend:v5.27.1
+          docker pull "$image"
+          docker image inspect "$image" --format '{{index .RepoDigests 0}}'
+          docker run --rm -v "$RUNNER_TEMP:/data" "$image" osrm-extract -p /opt/car.lua /data/rhone-alpes-latest.osm.pbf
+          docker run --rm -v "$RUNNER_TEMP:/data" "$image" osrm-partition /data/rhone-alpes-latest.osrm
+          docker run --rm -v "$RUNNER_TEMP:/data" "$image" osrm-customize /data/rhone-alpes-latest.osrm
+          docker run -d --name ct74-osrm -p 127.0.0.1:5000:5000 -v "$RUNNER_TEMP:/data:ro" "$image" osrm-routed --algorithm mld /data/rhone-alpes-latest.osrm
+          for i in {1..60}; do
+            if curl -fsS 'http://127.0.0.1:5000/nearest/v1/driving/6.129,45.899?number=1' >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker logs ct74-osrm
+          exit 1
       - name: Generate candidate and audit OSM edges
         shell: bash
         run: |
           set -euo pipefail
-          python3 build_routes.py https://router.project-osrm.org || true
+          python3 build_routes.py http://127.0.0.1:5000 || true
           if [[ -s CT74-001.diagnostic.json ]]; then
             candidate=CT74-001.diagnostic.json
           elif [[ -s CT74-001.draft.json ]]; then
