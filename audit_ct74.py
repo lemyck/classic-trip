@@ -40,39 +40,57 @@ def normalize_node(n):
         raise ValueError("Invalid OSM annotations")
     return n
 
+def ways_from_pbf(path, nodes):
+    """Read every highway touching a candidate node, without network queries."""
+    import osmium
+    wanted = set(nodes)
+    ways = {}
+    for way in osmium.FileProcessor(path, osmium.osm.WAY):
+        if "highway" not in way.tags:
+            continue
+        refs = [node.ref for node in way.nodes]
+        if wanted.intersection(refs):
+            ways[way.id] = {"nodes": refs, "tags": dict(way.tags)}
+    return ways
+
 def main():
     report = json.loads(Path(sys.argv[1]).read_text())
     legs = [[normalize_node(n) for n in leg] for leg in report["osm_nodes_by_leg"]]
     nodes = sorted({n for leg in legs for n in leg})
     if not nodes:
         raise ValueError("Invalid OSM annotations")
-    ways = {}
-    endpoint = os.environ.get("CT74_OVERPASS_URL", "https://overpass.private.coffee/api/interpreter")
-    for i in range(0, len(nodes), 300):
-        ids = ",".join(map(str, nodes[i:i+300]))
-        query = f"[out:json][timeout:60];node(id:{ids});way(bn)[highway];out body;"
-        req = urllib.request.Request(endpoint, data=urllib.parse.urlencode({"data": query}).encode(),
-                                     headers={"User-Agent": "ClassicTrip-CT74-audit/1.0 (+https://github.com/lemyck/classic-trip)",
-                                              "Content-Type": "application/x-www-form-urlencoded",
-                                              "Accept": "application/json"}, method="POST")
-        with urllib.request.urlopen(req, timeout=90) as response:
-            raw = response.read()
-            try:
-                data = json.loads(raw)
-            except (ValueError, UnicodeError) as exc:
-                raise RuntimeError(
-                    f"Overpass invalid JSON: endpoint={endpoint}, "
-                    f"batch={i // 300 + 1}, status={response.status}, "
-                    f"content_type={response.headers.get('Content-Type')}, "
-                    f"bytes={len(raw)}, response_url={response.geturl()}, body={raw[:2048]!r}"
-                ) from exc
-        if not isinstance(data, dict) or not isinstance(data.get("elements"), list):
-            raise RuntimeError(f"Overpass invalid response structure: batch={i // 300 + 1}")
-        if data.get("remark"):
-            raise RuntimeError(data["remark"])
-        for way in data["elements"]:
-            if way["type"] == "way":
-                ways[way["id"]] = way
+    pbf = os.environ.get("CT74_OSM_PBF")
+    if pbf:
+        ways = ways_from_pbf(pbf, nodes)
+        endpoint = str(Path(pbf).resolve())
+    else:
+        ways = {}
+        endpoint = os.environ.get("CT74_OVERPASS_URL", "https://overpass.private.coffee/api/interpreter")
+        for i in range(0, len(nodes), 300):
+            ids = ",".join(map(str, nodes[i:i+300]))
+            query = f"[out:json][timeout:60];node(id:{ids});way(bn)[highway];out body;"
+            req = urllib.request.Request(endpoint, data=urllib.parse.urlencode({"data": query}).encode(),
+                                         headers={"User-Agent": "ClassicTrip-CT74-audit/1.0 (+https://github.com/lemyck/classic-trip)",
+                                                  "Content-Type": "application/x-www-form-urlencoded",
+                                                  "Accept": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=90) as response:
+                raw = response.read()
+                try:
+                    data = json.loads(raw)
+                except (ValueError, UnicodeError) as exc:
+                    raise RuntimeError(
+                        f"Overpass invalid JSON: endpoint={endpoint}, "
+                        f"batch={i // 300 + 1}, status={response.status}, "
+                        f"content_type={response.headers.get('Content-Type')}, "
+                        f"bytes={len(raw)}, response_url={response.geturl()}, body={raw[:2048]!r}"
+                    ) from exc
+            if not isinstance(data, dict) or not isinstance(data.get("elements"), list):
+                raise RuntimeError(f"Overpass invalid response structure: batch={i // 300 + 1}")
+            if data.get("remark"):
+                raise RuntimeError(data["remark"])
+            for way in data["elements"]:
+                if way["type"] == "way":
+                    ways[way["id"]] = way
     result = audit(legs, ways.values())
     result["source"] = endpoint
     result["publication_authorized"] = False
