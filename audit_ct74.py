@@ -13,6 +13,9 @@ def audit(legs, ways):
     edges = defaultdict(set)
     edge_ways = defaultdict(list)
     for way in ways:
+        # Explicit polygons are not linear road edges; retain closed linear ways.
+        if way.get("tags", {}).get("area") == "yes":
+            continue
         highway = way.get("tags", {}).get("highway")
         for a, b in zip(way.get("nodes", []), way.get("nodes", [])[1:]):
             key = tuple(sorted((a, b)))
