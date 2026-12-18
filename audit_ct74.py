@@ -11,12 +11,16 @@ FORBIDDEN = {"motorway", "motorway_link"}
 
 def audit(legs, ways):
     edges = defaultdict(set)
+    edge_ways = defaultdict(list)
     for way in ways:
         highway = way.get("tags", {}).get("highway")
         for a, b in zip(way.get("nodes", []), way.get("nodes", [])[1:]):
-            edges[tuple(sorted((a, b)))].add(highway)
+            key = tuple(sorted((a, b)))
+            edges[key].add(highway)
+            edge_ways[key].append({"id": way.get("id"), "direction": [a, b], "tags": way.get("tags", {})})
     missing, forbidden, ambiguous = [], [], []
     count = 0
+    ambiguous_ways = []
     duplicate_nodes, unmatched_edges, ambiguous_classes = [], [], []
     for i, nodes in enumerate(legs):
         if len(nodes) < 2:
@@ -34,10 +38,11 @@ def audit(legs, ways):
                 forbidden.append([i, a, b])
             if len(classes) > 1:
                 ambiguous.append([i, a, b])
+                ambiguous_ways.append({"leg": i, "nodes": [a, b], "ways": edge_ways[tuple(sorted((a, b)))]})
                 ambiguous_classes.append([i, a, b, sorted(str(c) for c in classes)])
     return {"edge_count": count, "missing": missing, "forbidden": forbidden,
             "duplicate_nodes": duplicate_nodes, "unmatched_edges": unmatched_edges,
-            "ambiguous_classes": ambiguous_classes,
+            "ambiguous_classes": ambiguous_classes, "ambiguous_ways": ambiguous_ways,
             "ambiguous": ambiguous, "osm_edge_check_passed": bool(count and not (missing or forbidden or ambiguous))}
 
 def normalize_node(n):
@@ -58,7 +63,7 @@ def ways_from_pbf(path, nodes):
             continue
         refs = [node.ref for node in way.nodes]
         if wanted.intersection(refs):
-            ways[way.id] = {"nodes": refs, "tags": dict(way.tags)}
+            ways[way.id] = {"id": way.id, "nodes": refs, "tags": dict(way.tags)}
     return ways
 
 def main():
