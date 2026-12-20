@@ -15,7 +15,7 @@ class RouteGuardTests(unittest.TestCase):
              "intersections": [{"classes": list(classes)}]},
             {"distance": 0, "maneuver": {"type": "arrive"}}
         ]} for _ in build_routes.points]
-        data = {"code": "Ok", "routes": [{"legs": legs, "distance": 6000,
+        data = {"code": "Ok", "routes": [{"legs": legs, "distance": sum(leg["distance"] for leg in legs),
                 "geometry": {"type": "LineString", "coordinates": [[6.129,45.899],[6.129,45.899]]}}]}
         return patch("urllib.request.urlopen", side_effect=lambda *a, **k: io.BytesIO(json.dumps(data).encode()))
 
@@ -45,7 +45,13 @@ class RouteGuardTests(unittest.TestCase):
             build_routes.main()
         result = json.loads(Path("CT74-001.draft.json").read_text())
         self.assertFalse(result["validated"])
-        self.assertEqual(len(result["legs"]), len(build_routes.points))
+        self.assertEqual(len(result["legs"]), 6)
+        self.assertEqual(result["distance"], 7)
+        merged = next(l for l in result["legs"] if l["from"] == "Doussard")
+        self.assertEqual(merged["to"], "Col de Leschaux")
+        self.assertEqual(merged["distance"], 2)
+        self.assertEqual(sum(s["distance"] for s in merged["steps"]), 2)
+        self.assertIn("Passage : La Chapelle-Saint-Maurice", [s["instruction"] for s in merged["steps"]])
         self.assertEqual(result["legs"][-1]["to"], result["legs"][0]["from"])
 
 if __name__ == "__main__":
