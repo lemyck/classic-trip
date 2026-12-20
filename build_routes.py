@@ -118,6 +118,27 @@ def main():
                 pending=0
             pending+=s["distance"]
         legs.append({"from":points[i][0],"to":points[(i+1)%len(points)][0],"steps":steps,"distance":leg["distance"]/1000})
+    # La Chapelle is a routing constraint, not an application stage.
+    # Preserve its arrival as an explicit intermediate instruction and retain
+    # every partial distance; only the application stage boundary disappears.
+    via = next(i for i, leg in enumerate(legs) if leg["to"] == "La Chapelle-Saint-Maurice")
+    first, second = legs[via:via+2]
+    if second["from"] != first["to"] or second["to"] != "Col de Leschaux":
+        raise RuntimeError("Jonction D10 inattendue")
+    intermediate = first["steps"][-1]
+    if intermediate["maneuver"]["type"] != "arrive":
+        raise RuntimeError("Manœuvre intermédiaire manquante")
+    intermediate["maneuver"] = dict(intermediate["maneuver"], type="notification")
+    intermediate["instruction"] = "Passage : La Chapelle-Saint-Maurice"
+    legs[via:via+2] = [{"from":first["from"], "to":second["to"],
+                        "steps":first["steps"]+second["steps"],
+                        "distance":first["distance"]+second["distance"]}]
+    if len(legs) != 6 or any(l["to"] != legs[(i+1)%6]["from"] for i,l in enumerate(legs)):
+        raise RuntimeError("Boucle applicative incohérente")
+    if any(abs(sum(s["distance"] for s in l["steps"])-l["distance"]) > .1 for l in legs):
+        raise RuntimeError("Distances partielles incohérentes")
+    if abs(sum(s["distance"] for l in legs for s in l["steps"])-route["distance"]/1000) > .1:
+        raise RuntimeError("Distance totale incohérente")
     result={"id":"CT74-001","name":"Le balcon du lac","validated":False,"routing_server":server,"requested_points":points,"roads":road_inventory(route),"osm_nodes_by_leg":[leg.get("annotation",{}).get("nodes",[]) for leg in route["legs"]],"attribution":"© OpenStreetMap contributors; routing by OSRM","distance":route["distance"]/1000,"geometry":route["geometry"],"legs":legs}
     Path("CT74-001.draft.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
 if __name__=="__main__": main()
