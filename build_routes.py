@@ -118,21 +118,26 @@ def main():
                 pending=0
             pending+=s["distance"]
         legs.append({"from":points[i][0],"to":points[(i+1)%len(points)][0],"steps":steps,"distance":leg["distance"]/1000})
-    # La Chapelle is a routing constraint, not an application stage.
-    # Preserve its arrival as an explicit intermediate instruction and retain
-    # every partial distance; only the application stage boundary disappears.
-    via = next(i for i, leg in enumerate(legs) if leg["to"] == "La Chapelle-Saint-Maurice")
-    first, second = legs[via:via+2]
-    if second["from"] != first["to"] or second["to"] != "Col de Leschaux":
-        raise RuntimeError("Jonction D10 inattendue")
-    intermediate = first["steps"][-1]
-    if intermediate["maneuver"]["type"] != "arrive":
-        raise RuntimeError("Manœuvre intermédiaire manquante")
-    intermediate["maneuver"] = dict(intermediate["maneuver"], type="notification")
-    intermediate["instruction"] = "Passage : La Chapelle-Saint-Maurice"
-    legs[via:via+2] = [{"from":first["from"], "to":second["to"],
-                        "steps":first["steps"]+second["steps"],
-                        "distance":first["distance"]+second["distance"]}]
+    # Routing-only waypoints must not create application stages.
+    stages = {"Annecy", "Talloires", "Col de la Forclaz", "Doussard",
+              "Col de Leschaux", "Sévrier"}
+    grouped = []
+    for leg in legs:
+        if grouped and grouped[-1]["to"] not in stages:
+            previous = grouped[-1]
+            if previous["to"] != leg["from"]:
+                raise RuntimeError("Jonction intermédiaire incohérente")
+            intermediate = previous["steps"][-1]
+            if intermediate["maneuver"]["type"] != "arrive":
+                raise RuntimeError("Manœuvre intermédiaire manquante")
+            intermediate["maneuver"] = dict(intermediate["maneuver"], type="notification")
+            intermediate["instruction"] = "Passage : " + leg["from"]
+            previous["to"] = leg["to"]
+            previous["steps"].extend(leg["steps"])
+            previous["distance"] += leg["distance"]
+        else:
+            grouped.append(leg)
+    legs = grouped
     if len(legs) != 6 or any(l["to"] != legs[(i+1)%6]["from"] for i,l in enumerate(legs)):
         raise RuntimeError("Boucle applicative incohérente")
     if any(abs(sum(s["distance"] for s in l["steps"])-l["distance"]) > .1 for l in legs):
